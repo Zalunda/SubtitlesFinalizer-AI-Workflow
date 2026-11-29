@@ -284,6 +284,7 @@ def main():
             asig = asig if os.path.isfile(asig) else None
             print("   [%d] video: %s  (%s)" % (i, video, "asig " + kb(asig) if asig
                                               else "no .asig, signature in the .funscript: not needed" if funscript_has_signature(base_v)
+                                              else "no .asig beside the video: the scene .asig is used" if os.path.isfile(scene_asig)
                                               else "NO .asig"))
             if not os.path.isfile(real):
                 print("       real .srt: none yet -> would be created")
