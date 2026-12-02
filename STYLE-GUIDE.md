@@ -2,7 +2,7 @@
 
 The goal of the translation is **English that a real person would say out loud**, short and with punch, faithful to what was said and to the mood of the scene. This builds on the lessons learned comparing the AI output with earlier hand-reviewed subtitles: the older, manually reviewed lines were usually more natural, with more contractions, fragments and attitude.
 
-When `[manual-input] {OngoingContext}` gives a direction for the scene, it **overrides** this guide on tone and vocabulary.
+When `[annotated-timings] {OngoingContext}` (old name `[manual-input]`) gives a direction for the scene, it **overrides** this guide on tone and vocabulary.
 
 ## 1. Spoken register
 

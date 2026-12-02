@@ -16,8 +16,8 @@ Template (parts = `A`, `B`... or `-2`, `-3`; tick per part when it matters, e.g.
 ## Progress checklist
 
 - [ ] Setup
-  - [ ] `<clean name>.parts-duration.txt` (I always extract it myself from the `.wipsubtitles` file: `TimelineMap.Segments`, one line `<Filename> <Duration>` per part, durations rounded to the ms, CRLF; if the raw `.wipsubtitles` is already zipped, read it from the `.wipsubtitles.zip`)
-  - [ ] `<clean name>.wipsubtitles.zip` present in the scene folder, made right after the `.parts-duration.txt` (I make it myself with the git-ignored `externalTools/7z/x64/7za.exe`: `7za a -tzip "<clean name>.wipsubtitles.zip" "<file>.wipsubtitles"`, then `7za t` to test it and check it lists the file, then **delete the raw `.wipsubtitles`** (user rule); `<clean name>` = the cleanest scene name, used for the `.wipsubtitles.zip`, the `.cost.txt` and the `.parts-duration.txt` of the folder: the JAV code only (`KIWVR-220`, no part letter, no actress/title), or for a western scene the video name without `[flat]` / ` [zalunda]...`; checked again each time a commit of `Scenes/` is prepared, see AGENTS.md section 3)
+  - [ ] `<clean name>.parts-duration.txt` (I always extract it myself from the `.wipsubtitles` file: `TimelineMap.Segments`, one line `<Filename> <Duration>` per part, durations rounded to the ms, CRLF; read it from the `.wipsubtitles.gz` with Python's `gzip` module)
+  - [ ] `<clean name>.wipsubtitles.gz` present in the scene folder (user rule, CLVR-100: **all the `.wipsubtitles` are kept `.gz`-compressed, no zip, no 7z**: the toolbox usually gives a `.wipsubtitles.gz`, I copy it as is, renamed `<clean name>.wipsubtitles.gz`; a raw `.wipsubtitles` I compress myself with Python's `gzip` module, check that it decompresses to the same bytes, then delete the raw file; a scene with one project file per part keeps one `<clean name>-<P>.wipsubtitles.gz` per part, e.g. NHVR-070); `<clean name>` = the cleanest scene name, used for the `.wipsubtitles.gz`, the `.cost.txt` and the `.parts-duration.txt` of the folder: the JAV code only (`KIWVR-220`, no part letter, no actress/title), or for a western scene the video name without `[flat]` / ` [zalunda]...`; checked again each time a commit of `Scenes/` is prepared, see AGENTS.md section 3)
   - [ ] `<clean name>.cost.txt` present in the scene folder (provided by the user; not used by the process, only a reminder: if it is missing, tell the user, and leave this unticked until it is there)
   - [ ] `<base>.asig` of every part in the scene folder, same base name as the `.WIP.srt` (I copy it myself from the toolbox work folder `E:\FSTB-Finished\<scene>`, the `.asig` the timings were made on; else next to the video copy, in `Release/<date>/` or in `P:\Download\EroscriptRelease` (the user's earlier releases); it is committed in `Scenes/`. `create_working_srt.py` and `publish_srt.py` warn when it is missing; a part with no `.asig` anywhere but whose `.funscript` holds an `"audioSignature"` node: build `<base>.asig` from it, a JSON file holding only `{"audioSignature":{...}}` (same format as an `.asig`, user decision); no signature at all: tell the user, `FunscriptToolbox.exe as.cas "<video>.mp4"` can make one)
   - [ ] WIP files created (`create_working_srt.py`); TERRAIN-MAP present or "no terrain" noted
@@ -40,16 +40,16 @@ Template (parts = `A`, `B`... or `-2`, `-3`; tick per part when it matters, e.g.
 - [ ] Release batch (`--release`, POST-TEXT, CHANGES): only when the user asks
 ```
 
-(No checklist item for the commit: a tick can't be recorded in the commit it is about. The commit checks, including the `.wipsubtitles.zip`, are in AGENTS.md section 3, "Git".)
+(No checklist item for the commit: a tick can't be recorded in the commit it is about. The commit checks, including the `.wipsubtitles.gz`, are in AGENTS.md section 3, "Git".)
 
 ## Step 0 - Setup (once per part)
 
-00. **Source outside `Scenes/` (user rule)**: when the user gives a path to a toolbox work folder (e.g. `P:\...\CreateSubtitles\...\<scene>`, `E:\FSTB-Finished\<scene>`), first gather the needed files into `Scenes/<clean name>/` and then work only from there: the `<S>-<P>.final-ai-debug.srt` and `<S>-<P>.Worker.*.TERRAIN-MAP.srt` of every part (if there is none, ask the user: he may generate it), the `<base>.asig` of every part, the `.cost.txt` (renamed `<clean name>.cost.txt`) and the `.wipsubtitles` (zipped, see the checklist). Copy, never move: the source folder is never modified. No `.mp4`/`.wav`/`.pcm` (`extract_audio.py` and `publish_srt.py` find the video through `VideoFolders`).
+00. **Source outside `Scenes/` (user rule)**: when the user gives a path to a toolbox work folder (e.g. `P:\...\CreateSubtitles\...\<scene>`, `E:\FSTB-Finished\<scene>`), first gather the needed files into `Scenes/<clean name>/` and then work only from there: the `<S>-<P>.final-ai-debug.srt` and `<S>-<P>.Worker.*.TERRAIN-MAP.srt` of every part (if there is none, ask the user: he may generate it), the `<base>.asig` of every part, the `.cost.txt` (renamed `<clean name>.cost.txt`) and the `.wipsubtitles` (`.gz`, see the checklist). Copy, never move: the source folder is never modified. No `.mp4`/`.wav`/`.pcm` (`extract_audio.py` and `publish_srt.py` find the video through `VideoFolders`).
 0. Create (or open) `Scenes/<SCENE>/REVIEW.md` with the checklist above.
 
-1. Check the inputs exist: `<S>-<P>.final-ai-debug.srt` (required: if it is missing, tell the user and stop) and `<S>-<P>.Worker.manual-input-preparer.TERRAIN-MAP.srt` (**optional**: if it is missing, the tool assumes no silence anywhere, i.e. `{Silences:none}` on every cue; say so in your first report and remember that every split then needs the user's confirmation).
+1. Check the inputs exist: `<S>-<P>.final-ai-debug.srt` (required: if it is missing, tell the user and stop) and `<S>-<P>.Worker.annotated-timings-proposal.TERRAIN-MAP.srt` (older scenes: `Worker.manual-input-preparer`; **optional**: if it is missing, the tool assumes no silence anywhere, i.e. `{Silences:none}` on every cue; say so in your first report and remember that every split then needs the user's confirmation).
 2. If `<S>-<P>.WIP.srt` does **not** exist, create it: `python tools/create_working_srt.py Scenes/<SCENE>` (a copy of the debug file where every cue also has its `[terrain] {Silences:...}` line). If it exists, continue from it (don't overwrite; the tool refuses to anyway).
-3. Read the scene context from the first cues' `[manual-input] {OngoingContext}` / `{OngoingSpeakers}` (this is the user's direction for the scene). If there is none, tell the user and ask for a one-line summary of the scene and the characters.
+3. Read the scene context from the first cues' `[annotated-timings] {OngoingContext}` / `{OngoingSpeakers}` (this is the user's direction for the scene). If there is none, tell the user and ask for a one-line summary of the scene and the characters.
 4. Skim the whole part first (the files are big: read in chunks, ~500 lines at a time) to learn the scene: who talks, the story beats, the tone.
 
 ## Wave 1 - Finalize the easy cues
@@ -67,10 +67,10 @@ Only after the user's go (and the corrections applied to the 40 cues and to the 
 
 For each cue still holding a metadata block, in order:
 
-1. Read the cue's `VoiceText` (both sources), `TranslatedText`, `TranslationAnalysis`, the neighbouring cues (before/after) and its `[terrain] {Silences}` line.
+1. Read the cue's Japanese (the clip `[analysis-and-translation-en] {VoiceText}` = the main text; the Google lines only as a help when it is ambiguous; AGENTS.md 2.1), `TranslatedText`, `TranslationAnalysis`, the neighbouring cues (before/after) and its `[terrain] {Silences}` line.
 2. **Decide: easy or suspicious?**
-   * *Easy*: both VoiceTexts agree (or the difference is trivial), the Japanese makes sense in the context, the translation matches it, the timing fits the terrain.
-   * *Suspicious*: the VoiceTexts differ in meaning, the Japanese doesn't fit the conversation (a name, a topic change from nowhere), the analysis contradicts neighbouring cues (e.g. someone "welcomes" a person who is already in the room), a mid-sentence cut between two speakers, a very short or very long cue with no speech under it in the terrain, mumbling/moans transcribed as words.
+   * *Easy*: the clip `VoiceText` makes sense in the context, the translation matches it, the timing fits the terrain.
+   * *Suspicious*: the clip `VoiceText` is ambiguous and the original (Google) has a different word that changes the meaning, a cue's sentence looks cut, the Japanese doesn't fit the conversation (a name, a topic change from nowhere), the analysis contradicts neighbouring cues (e.g. someone "welcomes" a person who is already in the room), a mid-sentence cut between two speakers, a very short or very long cue with no speech under it in the terrain, mumbling/moans transcribed as words.
 3. **Easy cues**: rewrite the translation following the style guide, decide splits/merges (below), then **remove the metadata block**, leaving only timing + subtitle text.
 4. **Suspicious cues**: leave the metadata block and add `[finalizer] {Question:...}` (+ `{Suggestion:...}` if you have a best guess). Don't spend time agonizing: that's what wave 2 is for. If you can finalize with a decent guess but are not sure, finalize it and add an `R:` note in the decisions file: it lands in `Scenes/<S>/REVIEW.md` for the user's audio check.
 
@@ -84,7 +84,7 @@ For each cue still holding a metadata block, in order:
 * When two speakers talk in the same cue, use the dash dialogue format from the style guide.
 
 ### Rules for the work itself
-* **Speaker tags** (`[manual-input] {Talker}`, `[singlevad-ai-refined] {Speaker}`, `Speaker Correction` in the analysis) **are hints for me, not a task for the user**. Use them to pick the voice and the dash dialogues. Put a cue in `REVIEW.md` only when the speaker looks wrong to me **and the translation would differ depending on the speaker**; otherwise just follow the content and the best-supported tag.
+* **Speaker tags** (`[annotated-timings] {Speaker}`, `[analysis-and-translation-en] {Speaker}`, older `[manual-input] {Talker}`, `Speaker Correction` in the analysis) **are hints for me, not a task for the user**. Use them to pick the voice and the dash dialogues. Put a cue in `REVIEW.md` only when the speaker looks wrong to me **and the translation would differ depending on the speaker**; otherwise just follow the content and the best-supported tag.
 * Work in batches (e.g. 20-40 cues per round), saving progress to the working file after each batch, so progress survives a stop. Loop per batch: `python tools/view_cues.py <file> --count 40` (reads the next unfinalized cues) -> write a decisions file in the scratchpad -> `python tools/apply_cues.py <file> <decisions>`. Never use the Edit/Write tools on the `.srt` (they normalize line endings).
 * Never leave a half-edited cue: either it's finalized (no metadata) or it's untouched/with a `[finalizer]` question.
 * Don't revisit finalized cues, except in wave 3 or if the user asks.
@@ -95,7 +95,7 @@ For each cue still holding a metadata block, in order:
 
    ```markdown
    ### 12:34 - cue "..."          <- timestamp in the video (hh:mm:ss) so the user can jump to it
-   - What the data says: full-ai heard "...", single-VAD heard "..."; translation currently "..."
+   - What the data says: reviewed "...", clip AI heard "...", Google "..."; translation currently "..."
    - Why it's suspicious: ...
    - Romaji (when the question is about a cut point or what is said): `...kore wa | doko ni...`   <- `|` = candidate cut
    - What I need: what is said/shown? (e.g. is she saying X or Y? who is speaking? what is on screen?)
@@ -127,7 +127,7 @@ Run `python tools/publish_srt.py <SCENE>` (add `--release`, and `--title "..."` 
 
 The batch = the scenes at the root of `Scenes/` (not in `--RELEASED/`), minus the ones the user names as not ready. `<date>` = today, `yyyy-mm-dd`.
 
-0. **Readiness check** (report before changing anything): every part has its final `.srt`, no metadata left in the WIP, the WIP not newer than the final file, `.wipsubtitles.zip` + `.parts-duration.txt` + the `<base>.asig` of every part present, a `## Scene name` section (`Actors:` / `Title:`), and the unchecked `REVIEW.md` items listed per scene. The user decides on the gaps (e.g. "check everything").
+0. **Readiness check** (report before changing anything): every part has its final `.srt`, no metadata left in the WIP, the WIP not newer than the final file, `.wipsubtitles.gz` + `.parts-duration.txt` + the `<base>.asig` of every part present, a `## Scene name` section (`Actors:` / `Title:`), and the unchecked `REVIEW.md` items listed per scene. The user decides on the gaps (e.g. "check everything").
 1. **Missing `.asig`**: the `<base>.asig` of each part is now kept in the scene folder (copied at Setup); the release takes it from there, so a video copy without an `.asig` beside it is **not a gap** when the scene folder has one (`publish_srt.py` prints `no .asig beside the video: the scene .asig is used`; don't report it, don't ask). The rest of this step is only for the case with no scene `.asig` either (older scenes): `publish_srt.py` prints `NO .asig` for the video copies without one, and `no .asig, signature in the .funscript: not needed` when the `.funscript` next to the video already has an `"audioSignature"` (a scene scripted by the user: no `.asig` needed, user decision, batch 2026-11-18). Just report those in the output; for the real `NO .asig` ones, **ask the user first**. When one is wanted, generate it next to the video with `externalTools/FunscriptToolbox/FunscriptToolbox.exe as.cas "<video>.mp4"` (several files or `*.mp4` accepted; slow, run it in the background), before the release run. The tool skips by itself a video whose `.funscript` already contains the signature ("Skipping because ... already contains").
 2. Run `python tools/publish_srt.py <SCENE> --release --release-dir Release/<date>` for each scene of the batch. File names: `<scene>-<part>.srt/.asig` (part tokens `A`, `A-B`, `2`, `R1`, `[D]`), or `<scene>.srt` for a single file with no part token. Report skipped copies as above, and the parts with no video found (no `.asig` for them).
 3. Write **one** text file, `Release/<date>/CHANGES-<date>.txt` (the user pastes it in the forum; he drags the `.srt` / `.asig` files himself, so no file lines). It holds:
