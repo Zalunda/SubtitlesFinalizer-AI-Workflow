@@ -44,6 +44,8 @@ SubtitlesFinalizer/
 ### 2.1 `*.final-ai-debug.srt` (subtitles + metadata)
 A normal SRT, except each cue has a `------- Metadatas -------` block after the timing line. Each metadata line looks like `[source] {Key:Value}` (values can span several lines until the closing `}`).
 
+**Source names (toolbox renamed its workers, GOPJ-328, 2026-11-29; the new names are the default from now on):** `[analysis-and-translation-en]` = the old `[singlevad-ai-refined]` (per-clip VoiceText / TranslatedText / TranslationAnalysis / Speaker), `[annotated-timings]` = the old `[manual-input]` (the user's `OngoingContext`, `OngoingSpeakers`, `Speaker`: obey it the same way). The new files have **no `[full-ai]` pass**, so there is no VoiceText disagreement signal: suspicious transcriptions are spotted from the context only. `view_cues.py` / `pair_cues.py` read both the new and the old names. The table below uses the old names. The TERRAIN-MAP is now `<S>-<P>.Worker.annotated-timings-proposal.TERRAIN-MAP.srt` (same format). **Older still (2025 toolbox, e.g. SIVR-093):** one source `[voice-texts]` (`VoiceText` + an occasional `TranslationAnalysis-Audio` on the delivery; no `[full-ai]`, no visual analysis), and the English is the cue text, written *before* the metadata header; `create_working_srt.py` rewrites those cues in the standard layout (the text becomes a `[voice-texts] {TranslatedText:...}` line) and the tools read `[voice-texts]` as `[singlevad-ai-refined]`.
+
 | Source / Key | Meaning |
 | :--- | :--- |
 | `[full-ai] {VoiceText}` | Japanese heard by the first, full-audio AI transcription pass. |

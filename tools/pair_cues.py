@@ -14,6 +14,7 @@ Output, one line per finalized subtitle (cues that still have their metadata blo
 
 The debug file is <base>.final-ai-debug.srt next to the .srt unless --debug is given. The Japanese is, by priority, the
 [manual-input] VoiceText, the [singlevad-ai-refined] VoiceText, the [full-ai] VoiceText, then the OnScreenText (captions).
+The new toolbox names are read too: [annotated-timings] = [manual-input], [analysis-and-translation-en] = [singlevad-ai-refined].
 A cue that is the result of a merge/split shows all the Japanese it overlaps, in time order.
 
 --visual adds, under the cues where the picture matters, a line
@@ -34,13 +35,16 @@ import sys
 TS = r"(\d{2}):(\d{2}):(\d{2})[,.](\d{3})"
 TIMING = re.compile(r"^" + TS + r"\s*-->\s*" + TS + r"\s*$")
 HEADER = "------- Metadatas -------"
+# source names: the new toolbox names (default) and the old ones (scenes made before)
+MANUAL = r"\[(?:annotated-timings|manual-input)\]"
+AI = r"\[(?:analysis-and-translation-[\w-]+|singlevad-ai-refined|voice-texts)\]"   # voice-texts = 2025 toolbox
 KEYS = [
-    r"\[manual-input\] \{VoiceText:(.*?)\}",
-    r"\[singlevad-ai-refined\] \{VoiceText:(.*?)\}",
+    MANUAL + r" \{VoiceText:(.*?)\}",
+    AI + r" \{VoiceText:(.*?)\}",
     r"\[full-ai\] \{VoiceText:(.*?)\}",
-    r"\[singlevad-ai-refined\] \{OnScreenText:(.*?)\}",
+    AI + r" \{OnScreenText:(.*?)\}",
 ]
-ANALYSIS = re.compile(r"\[singlevad-ai-refined\] \{TranslationAnalysis:(.*?)\}\s*(?:\n\[|$)", re.S)
+ANALYSIS = re.compile(AI + r" \{TranslationAnalysis:(.*?)\}\s*(?:\n\[|$)", re.S)
 DEICTIC = re.compile(r"これ|ここ|こっち|こう|こんな|それ|そこ|あれ|この|こちら|その")
 PREFIX = re.compile(r"^Vector:.*?Cadence:[^.\[(]*(?:\[[^\]]*\]|\([^)]*\))?\.?\s*", re.S)
 

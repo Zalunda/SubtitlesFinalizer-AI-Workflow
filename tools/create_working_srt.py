@@ -22,6 +22,8 @@ Output:
     (or without the part in it) the end is unknown: it is written 'from <time> to the end'.
 
 Everything else in the file is kept byte for byte (BOM, CRLF/LF mix...), only the lines are added.
+Exception, the old toolbox layout (2025, source [voice-texts]): the cue text is BEFORE the metadata header; such a cue
+is rewritten in the standard layout (header first, the text moved to a [voice-texts] {TranslatedText:...} line).
 An existing <SCENE>-<P>.WIP.srt is NEVER overwritten (it holds the work in progress): the part is skipped.
 
 Usage:
@@ -136,12 +138,27 @@ def build(debug_text, all_silences):
             out.append(silence_line(start, end, all_silences, eol.group(0)))
             pos = insert_at
         else:
-            # A cue without a metadata block: add one after the cue text (before the blank line).
             blank = re.compile(r"\r?\n[ \t]*\r?\n|\Z").search(debug_text, after)
             insert_at = blank.start()
-            out.append(debug_text[pos:insert_at])
+            body = debug_text[after:insert_at]
             nl = newline
-            out.append(nl + METADATA_HEADER + nl + silence_line(start, end, all_silences, "").rstrip("\r\n"))
+            header = re.compile(r"^" + re.escape(METADATA_HEADER) + r"[ \t]*(\r?\n|\Z)", re.MULTILINE).search(body)
+            if header:
+                # Old toolbox layout (e.g. SIVR-093, 2025): the cue text comes BEFORE the metadata header and the
+                # source is [voice-texts]. Rewrite it in the standard layout (header first) so that every tool sees
+                # the cue as not finalized: the text becomes a {TranslatedText:...} line of the same source.
+                text = body[:header.start()].rstrip("\r\n")
+                meta = body[header.end():].rstrip("\r\n")
+                source = re.match(r"\[([\w-]+)\] \{", meta)
+                out.append(debug_text[pos:after])
+                out.append(METADATA_HEADER + nl + silence_line(start, end, all_silences, nl))
+                if text:
+                    out.append("[%s] {TranslatedText:%s}" % (source.group(1) if source else "voice-texts", text) + nl)
+                out.append(meta)
+            else:
+                # A cue without a metadata block: add one after the cue text (before the blank line).
+                out.append(debug_text[pos:insert_at])
+                out.append(nl + METADATA_HEADER + nl + silence_line(start, end, all_silences, "").rstrip("\r\n"))
             pos = insert_at
         count += 1
     out.append(debug_text[pos:])

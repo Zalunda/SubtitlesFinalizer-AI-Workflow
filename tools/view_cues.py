@@ -13,6 +13,9 @@ For every cue that still has its metadata block (not finalized) it prints:
     SIL: the [terrain] silences
     MAN: any [manual-input] line (OngoingContext, OngoingSpeakers, Speaker...)
     OTH: any other metadata (Speaker, [finalizer] Question/Suggestion...)
+Source names: the new toolbox names are read as the old ones ([analysis-and-translation-en] = [singlevad-ai-refined],
+[annotated-timings] = [manual-input]); the new files have no [full-ai] pass, so no DIFF is shown for them.
+The 2025 toolbox source [voice-texts] (VoiceText, TranslationAnalysis-Audio) is read as [singlevad-ai-refined] too.
 Finalized cues are skipped, unless --all (they are then printed as their subtitle text).
 
 Usage:
@@ -32,7 +35,7 @@ import sys
 TS = r"(\d{2}):(\d{2}):(\d{2})[,.](\d{3})"
 CUE_HEAD = re.compile(r"^(﻿?)(\d+)[ \t]*\r?\n" + TS + r" --> " + TS + r"[ \t]*\r?\n", re.MULTILINE)
 HEADER = "------- Metadatas -------"
-ENTRY = re.compile(r"^\[([\w-]+)\] \{(\w+):", re.MULTILINE)
+ENTRY = re.compile(r"^\[([\w-]+)\] \{([\w-]+):", re.MULTILINE)
 
 
 def to_ms(h, m, s, ms):
@@ -74,9 +77,25 @@ def parse(text):
     return cues
 
 
+# Metadata source names: the toolbox renamed its workers. The new names are the default; the old ones are still read
+# (scenes made before). get() and the display work on the ROLE of a source, not on its exact name.
+ROLES = {
+    "analysis-and-translation-en": "singlevad-ai-refined",   # new name: the per-clip transcription + translation
+    "annotated-timings": "manual-input",                     # new name: the user's input (OngoingContext, Speaker...)
+    "voice-texts": "singlevad-ai-refined",                   # old toolbox (2025): VoiceText + TranslationAnalysis-Audio
+}
+
+
+def role(source):
+    if source.startswith("analysis-and-translation-"):
+        return "singlevad-ai-refined"
+    return ROLES.get(source, source)
+
+
 def get(meta, source, key):
+    """value of the first metadata whose source has the role `source` (old name) and whose key is `key`."""
     for s, k, v in meta:
-        if s == source and k == key:
+        if role(s) == source and k == key:
             return v
     return None
 
@@ -119,7 +138,7 @@ def show(cue, brief, old_cues=None):
         print("    vad-ai  : " + vad)
     print("  EN:  " + (en or "(none)").replace("\n", " / "))
 
-    analysis = get(meta, "singlevad-ai-refined", "TranslationAnalysis")
+    analysis = get(meta, "singlevad-ai-refined", "TranslationAnalysis") or get(meta, "singlevad-ai-refined", "TranslationAnalysis-Audio")
     if analysis:
         lines = analysis.split("\n", 1)
         print("  AN:  " + lines[0])
@@ -139,11 +158,12 @@ def show(cue, brief, old_cues=None):
             print("  OLD: (nothing at this time)")
 
     shown = {("full-ai", "VoiceText"), ("singlevad-ai-refined", "VoiceText"), ("singlevad-ai-refined", "TranslatedText"),
-             ("singlevad-ai-refined", "TranslationAnalysis"), ("terrain", "Silences"), ("manual-input", "VoiceText")}
+             ("singlevad-ai-refined", "TranslationAnalysis"), ("singlevad-ai-refined", "TranslationAnalysis-Audio"),
+             ("terrain", "Silences"), ("manual-input", "VoiceText")}
     for s, k, v in meta:
-        if (s, k) in shown:
+        if (role(s), k) in shown:
             continue
-        tag = "MAN" if s == "manual-input" else "OTH"
+        tag = "MAN" if role(s) == "manual-input" else "OTH"
         print("  %s: [%s] %s = %s" % (tag, s, k, v.replace("\n", " / ")))
     print()
 

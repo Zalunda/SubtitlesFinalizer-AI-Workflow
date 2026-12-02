@@ -44,6 +44,7 @@ Template (parts = `A`, `B`... or `-2`, `-3`; tick per part when it matters, e.g.
 
 ## Step 0 - Setup (once per part)
 
+00. **Source outside `Scenes/` (user rule)**: when the user gives a path to a toolbox work folder (e.g. `P:\...\CreateSubtitles\...\<scene>`, `E:\FSTB-Finished\<scene>`), first gather the needed files into `Scenes/<clean name>/` and then work only from there: the `<S>-<P>.final-ai-debug.srt` and `<S>-<P>.Worker.*.TERRAIN-MAP.srt` of every part (if there is none, ask the user: he may generate it), the `<base>.asig` of every part, the `.cost.txt` (renamed `<clean name>.cost.txt`) and the `.wipsubtitles` (zipped, see the checklist). Copy, never move: the source folder is never modified. No `.mp4`/`.wav`/`.pcm` (`extract_audio.py` and `publish_srt.py` find the video through `VideoFolders`).
 0. Create (or open) `Scenes/<SCENE>/REVIEW.md` with the checklist above.
 
 1. Check the inputs exist: `<S>-<P>.final-ai-debug.srt` (required: if it is missing, tell the user and stop) and `<S>-<P>.Worker.manual-input-preparer.TERRAIN-MAP.srt` (**optional**: if it is missing, the tool assumes no silence anywhere, i.e. `{Silences:none}` on every cue; say so in your first report and remember that every split then needs the user's confirmation).
