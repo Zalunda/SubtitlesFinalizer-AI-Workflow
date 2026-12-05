@@ -48,7 +48,7 @@ Template (parts = `A`, `B`... or `-2`, `-3`; tick per part when it matters, e.g.
 0. Create (or open) `Scenes/<SCENE>/REVIEW.md` with the checklist above.
 
 1. Check the inputs exist: `<S>-<P>.final-ai-debug.srt` (required: if it is missing, tell the user and stop) and `<S>-<P>.Worker.annotated-timings-proposal.TERRAIN-MAP.srt` (older scenes: `Worker.manual-input-preparer`; **optional**: if it is missing, the tool assumes no silence anywhere, i.e. `{Silences:none}` on every cue; say so in your first report and remember that every split then needs the user's confirmation).
-2. If `<S>-<P>.WIP.srt` does **not** exist, create it: `python tools/create_working_srt.py Scenes/<SCENE>` (a copy of the debug file where every cue also has its `[terrain] {Silences:...}` line). If it exists, continue from it (don't overwrite; the tool refuses to anyway).
+2. If `<S>-<P>.WIP.srt` does **not** exist, create it: `python tools/create_working_srt.py Scenes/<SCENE>` (a copy of the debug file where every cue also has its `[terrain] {Silences:...}` line; the audio signature cues at the end of the debug file, if any, go to `<S>-<P>.audio-signature.txt` instead: never edit it, `finalize_srt.py` appends it back, see AGENTS.md 2.1). If it exists, continue from it (don't overwrite; the tool refuses to anyway).
 3. Read the scene context from the first cues' `[annotated-timings] {OngoingContext}` / `{OngoingSpeakers}` (this is the user's direction for the scene). If there is none, tell the user and ask for a one-line summary of the scene and the characters.
 4. Skim the whole part first (the files are big: read in chunks, ~500 lines at a time) to learn the scene: who talks, the story beats, the tone.
 

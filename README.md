@@ -8,6 +8,23 @@ This repo holds the **process and the tools**. The subtitle files themselves liv
 * [WORKFLOW.md](WORKFLOW.md): the step-by-step process (pilot, waves, final review, publishing).
 * [STYLE-GUIDE.md](STYLE-GUIDE.md): translation and subtitle style rules.
 
+## Where the inputs come from (FunscriptToolbox)
+
+FunscriptToolbox (`subtitles.create`, 4.0 or later, workflow `ManualHQWorkflow-G4`) writes these files next to the video of each part:
+
+| File | Made by the toolbox step | What it is |
+| :-- | :-- | :-- |
+| `<part>.final-ai-debug.srt` | `debug-srt` | the subtitles, with everything known about each cue: the Japanese heard, your annotations (context, speaker), the translation and the analysis of the clip |
+| `<part>.Worker.annotated-timings-proposal.TERRAIN-MAP.srt` | `annotated-timings-proposal` | where there is sound / silence (made when the timing snapping is on, the default in `ManualHQWorkflow-G4`) |
+| `<scene>.wipsubtitles.gz` | (the project file of the scene) | used for the duration of each part |
+| `<part>.asig` | `asig` | the audio signature of the part, published with the final `.srt` |
+
+The toolbox's own `.final-ai.srt` is already usable. This workflow starts from the `.final-ai-debug.srt` instead: its metadata is what lets the assistant improve the translation, cut the cues at the real pauses, fit the lines in the limits of a subtitle (a readable line length) and know when to ask you.
+
+**To start a scene, give the assistant the folder of the scene in the toolbox** (ex. "let's work on `P:\...\ManualHQWorkflow-G4\ABC-123`"): it creates the scene folder in `Scenes/` and copies what it needs there (the files above, of every part, and the `.cost.txt`), then works only from there. The toolbox folder is never modified. You can also copy the files yourself (see the layout below).
+
+Older versions of the toolbox name the sources of the metadata differently (ex. `[full-ai]`, `[singlevad-ai-refined]`, `[manual-input]`): the tools read both, see [AGENTS.md](AGENTS.md) section 2.1.
+
 ## Requirements
 
 * Python 3 (standard library only).
@@ -48,22 +65,23 @@ A normal SRT where each cue has a `------- Metadatas -------` block. Each line i
 1
 00:00:05,317 --> 00:00:07,100
 ------- Metadatas -------
-[manual-input] {OngoingContext:A nurse gives a sponge bath to a patient (POV). Tone: teasing, playful.}
-[full-ai] {VoiceText:はい、お体を拭きますね}
-[singlevad-ai-refined] {VoiceText:はい、お体を拭きますね。}
-[singlevad-ai-refined] {TranslatedText:Okay, let me wipe you down.}
-[singlevad-ai-refined] {TranslationAnalysis:Vector: talks to the patient (you). State: calm, Tier 1. Cadence: 1 part.}
+[annotated-timings] {OngoingContext:A nurse gives a sponge bath to a patient (POV). Tone: teasing, playful.}
+[transcription-from-google-ai-transcribe] {VoiceText:はい、お体を拭きますね}
+[analysis-and-translation-en] {VoiceText:はい、お体を拭きますね。}
+[analysis-and-translation-en] {TranslatedText:Okay, let me wipe you down.}
+[analysis-and-translation-en] {TranslationAnalysis:Vector: talks to the patient (you). State: calm, Tier 1. Cadence: 1 part.}
 
 2
 00:00:12,094 --> 00:00:15,788
 ------- Metadatas -------
-[full-ai] {VoiceText:退院、決まったんですって? おめでとう}
-[singlevad-ai-refined] {VoiceText:退院、決まったんですって。おめでとう。}
-[singlevad-ai-refined] {TranslatedText:Heard your discharge date's set. Congrats.}
+[transcription-from-google-ai-transcribe] {VoiceText:退院、決まったんですって?}
+[transcription-from-google-ai-transcribe] {VoiceText:おめでとう}
+[analysis-and-translation-en] {VoiceText:退院、決まったんですって。おめでとう。}
+[analysis-and-translation-en] {TranslatedText:Heard your discharge date's set. Congrats.}
 ```
 
-* `[manual-input]` lines are the person's instructions: always obeyed. Any key starting with `Ongoing` (`OngoingContext`, `OngoingSpeakers`...) applies to every following cue until overridden, across all the parts of the scene.
-* `[full-ai]` vs `[singlevad-ai-refined]` `VoiceText` disagreeing marks a suspicious transcription.
+* `[annotated-timings]` lines are the person's instructions (from the review in the toolbox): always obeyed. Any key starting with `Ongoing` (`OngoingContext`, `OngoingSpeakers`...) applies to every following cue until overridden, across all the parts of the scene.
+* `[analysis-and-translation-en] {VoiceText}` (the AI listened to just this cue's clip) is the main Japanese. `[transcription-from-...]` is the transcription of the whole audio (the step chosen in the toolbox, ex. Google Transcribe), 0 to several lines per cue: only a help when the main text is ambiguous.
 
 ### Example of the optional `*.TERRAIN-MAP.srt`
 

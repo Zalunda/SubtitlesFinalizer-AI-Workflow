@@ -21,6 +21,13 @@ Output:
     (one line per part: "<part name> <hh:mm:ss.fff>", written by the subtitle generator). Without that file
     (or without the part in it) the end is unknown: it is written 'from <time> to the end'.
 
+    <SCENE>-<P>.audio-signature.txt = the AUDIO SIGNATURE cues of the debug file, byte for byte (toolbox of 2026-12,
+    first seen on SAVR-526): after the end of the audio, a run of 1-second cues whose text is one long line,
+    '[FunscriptToolboxAudioSignature v2/L4/60, N blocks][1]<base64>' then '[2]<base64>'...'[N]<base64>'. They are
+    NOT in the WIP file (no metadata, no lint, no work on them): tools/finalize_srt.py appends them, unchanged, at
+    the very end of the final .srt. Only written when the debug file has a signature (overwritten: it is derived
+    from the input, never edited).
+
 Everything else in the file is kept byte for byte (BOM, CRLF/LF mix...), only the lines are added.
 Exception, the old toolbox layout (2025, source [voice-texts]): the cue text is BEFORE the metadata header; such a cue
 is rewritten in the standard layout (header first, the text moved to a [voice-texts] {TranslatedText:...} line).
@@ -61,6 +68,45 @@ def read_text(path):
     # newline='' keeps CR/LF as they are; 'utf-8' (not 'utf-8-sig') keeps the BOM as the first character.
     with open(path, "r", encoding="utf-8", newline="") as f:
         return f.read()
+
+
+SIGNATURE_SUFFIX = ".audio-signature.txt"
+# the cue (number line + timing line) whose text starts the audio signature block of the toolbox
+SIGNATURE_CUE = re.compile(r"^\d+[ \t]*\r?\n\d{2}:\d{2}:\d{2}[,.]\d{3} --> \d{2}:\d{2}:\d{2}[,.]\d{3}[ \t]*\r?\n"
+                           r"\[FunscriptToolboxAudioSignature ", re.MULTILINE)
+SIGNATURE_HEAD = re.compile(r"^\[FunscriptToolboxAudioSignature [^\]]*?(\d+) blocks\]\[1\]")
+
+
+def split_signature(text):
+    """(text without the signature cues, signature cues text or None). The signature cues are the LAST cues of the
+    file, from the cue starting with '[FunscriptToolboxAudioSignature ...]' to the end; checked: N blocks [1]..[N]."""
+    m = SIGNATURE_CUE.search(text)
+    if not m:
+        return text, None
+    sig = text[m.start():]
+    check_signature(sig)
+    return text[:m.start()], sig
+
+
+def check_signature(sig):
+    """Raises ValueError unless sig = N cues, one text line each: '[Funscript...N blocks][1]...', '[2]...', ... '[N]...'."""
+    blocks = [b for b in re.split(r"\r?\n[ \t]*\r?\n", sig) if b.strip()]
+    texts = []
+    for b in blocks:
+        lines = b.splitlines()
+        if len(lines) != 3 or not TIMING.match(lines[1] + "\n"):
+            raise ValueError("audio signature: unexpected cue (expected number, timing, ONE text line): %r" % b[:80])
+        texts.append(lines[2])
+    head = SIGNATURE_HEAD.match(texts[0]) if texts else None
+    if not head:
+        raise ValueError("audio signature: bad header line %r" % (texts[0][:80] if texts else ""))
+    n = int(head.group(1))
+    if len(texts) != n:
+        raise ValueError("audio signature: the header announces %d blocks, %d cues found" % (n, len(texts)))
+    for i, t in enumerate(texts[1:], 2):
+        if not t.startswith("[%d]" % i):
+            raise ValueError("audio signature: block %d does not start with [%d]: %r" % (i, i, t[:20]))
+    return n
 
 
 def terrain_sounds(path):
@@ -197,15 +243,23 @@ def process(debug_path, terrain_path, min_ms):
         return 1
     warn_no_asig(debug_path)
     out_path = os.path.join(os.path.dirname(debug_path), name[: -len(DEBUG_SUFFIX)] + ".WIP.srt")
+    try:
+        debug_text, signature = split_signature(read_text(debug_path))
+    except ValueError as e:
+        print("ERROR: %s: %s" % (debug_path, e), file=sys.stderr)
+        return 1
     if os.path.exists(out_path):
         print("skipped (the WIP file already exists, not overwritten): " + out_path)
+        if signature is not None and not os.path.exists(debug_path[: -len(DEBUG_SUFFIX)] + SIGNATURE_SUFFIX):
+            write_signature(debug_path, signature)
         return 0
     if terrain_path is None:
         # The terrain map is OPTIONAL: without it we assume there is no silence anywhere (every cue gets {Silences:none}).
-        result, count = build(read_text(debug_path), [])
+        result, count = build(debug_text, [])
         with open(out_path, "w", encoding="utf-8", newline="") as f:
             f.write(result)
         print("created %s: %d subtitles; NO TERRAIN-MAP found: assuming no silence anywhere (every cue has {Silences:none})" % (out_path, count))
+        write_signature(debug_path, signature)
         return 0
     sounds = terrain_sounds(terrain_path)
     if not sounds:
@@ -228,11 +282,23 @@ def process(debug_path, terrain_path, min_ms):
         if sounds[-1][1] > end_ms + 1000:
             print("ERROR: the terrain map goes past the duration of %s (%s > %s)" % (part, fmt(sounds[-1][1]), fmt(end_ms)), file=sys.stderr)
             return 1
-    result, count = build(read_text(debug_path), silences(sounds, min_ms, end_ms))
+    result, count = build(debug_text, silences(sounds, min_ms, end_ms))
     with open(out_path, "w", encoding="utf-8", newline="") as f:
         f.write(result)
     print("created %s: %d subtitles, silences from %s (> %d ms)" % (out_path, count, os.path.basename(terrain_path), min_ms))
+    write_signature(debug_path, signature)
     return 0
+
+
+def write_signature(debug_path, signature):
+    """The audio signature cues go to <base>.audio-signature.txt, byte for byte (finalize_srt.py puts them back)."""
+    if signature is None:
+        return
+    path = debug_path[: -len(DEBUG_SUFFIX)] + SIGNATURE_SUFFIX
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        f.write(signature)
+    print("  audio signature: %d blocks kept apart in %s (appended back by finalize_srt.py)"
+          % (check_signature(signature), os.path.basename(path)))
 
 
 def main():

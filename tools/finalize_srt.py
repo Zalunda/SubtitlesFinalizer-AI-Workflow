@@ -11,7 +11,12 @@ What it does (settings come from a config file, see below; built-in defaults 300
   5. the subtitles listed in "SubtitlesToInject" (credits...) are added, WITHOUT overlapping any dialogue: if there
      is not enough room they are crunched (shortened, down to a duration of 0: a subtitle with no room at all is
      still injected, with duration 0)
-  6. the cues are renumbered 1..N
+  6. the AUDIO SIGNATURE cues (toolbox of 2026-12: '[FunscriptToolboxAudioSignature ..., N blocks][1]...', after the end
+     of the audio), kept apart in <base>.audio-signature.txt by create_working_srt.py, are appended UNCHANGED at the
+     very end (after the credits: same timings, same text; only their numbers follow the new numbering). Checked:
+     N blocks [1]..[N], identical to the signature of <base>.final-ai-debug.srt when that file is there, and identical
+     again in the written file. A debug file with a signature but no .audio-signature.txt = ERROR, nothing written.
+  7. the cues are renumbered 1..N
 The start times of the existing subtitles are never touched.
 
 Config file (JSON, same shape as the FunscriptToolbox output rule). Looked up in this order:
@@ -57,7 +62,10 @@ import os
 import re
 import sys
 
-TS = r"(\d{2}):(\d{2}):(\d{2})[,.](\d{3})"
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from create_working_srt import SIGNATURE_SUFFIX, check_signature, split_signature   # noqa: E402
+
+TS =r"(\d{2}):(\d{2}):(\d{2})[,.](\d{3})"
 TIMING = re.compile(r"^" + TS + r" --> " + TS + r"(?=[ \t]*\r?$)", re.MULTILINE)
 NUMBER_LINE = re.compile(r"^(﻿?)(\d+)([ \t]*\r?\n)(?=" + TS + r" --> " + TS + ")", re.MULTILINE)
 METADATA_HEADER = "------- Metadatas -------"
@@ -220,6 +228,35 @@ def main():
     if METADATA_HEADER in text:
         print("ERROR: the file still has metadata blocks (cues not finalized yet): not processed.", file=sys.stderr)
         return 1
+    # ---- audio signature (kept apart while working, appended back at the end)
+    base_path = args.srt[: -len(".WIP.srt")] if args.srt.endswith(".WIP.srt") else os.path.splitext(args.srt)[0]
+    sig_path, debug_path = base_path + SIGNATURE_SUFFIX, base_path + ".final-ai-debug.srt"
+    try:
+        if split_signature(text)[1] is not None:
+            print("ERROR: the WIP file contains the audio signature cues: they must be in %s (see create_working_srt.py)."
+                  % os.path.basename(sig_path), file=sys.stderr)
+            return 1
+        signature = sig_count = sig_start = None
+        if os.path.isfile(sig_path):
+            with open(sig_path, "r", encoding="utf-8", newline="") as f:
+                signature = f.read().lstrip("﻿")
+            sig_count = check_signature(signature)
+            sig_start = to_ms(*TIMING.search(signature).groups()[0:4])
+        if os.path.isfile(debug_path):
+            with open(debug_path, "r", encoding="utf-8", newline="") as f:
+                debug_sig = split_signature(f.read())[1]
+            if debug_sig is not None and signature is None:
+                print("ERROR: %s has an audio signature but %s is missing (run create_working_srt.py on the folder: it "
+                      "writes it): nothing written." % (os.path.basename(debug_path), os.path.basename(sig_path)), file=sys.stderr)
+                return 1
+            if debug_sig is not None and debug_sig.replace("\r\n", "\n") != signature.replace("\r\n", "\n"):
+                print("ERROR: %s differs from the signature of %s: nothing written." % (os.path.basename(sig_path),
+                      os.path.basename(debug_path)), file=sys.stderr)
+                return 1
+    except ValueError as e:
+        print("ERROR: %s: nothing written." % e, file=sys.stderr)
+        return 1
+
     matches = list(TIMING.finditer(text))
     if not matches:
         print("ERROR: no timing line found", file=sys.stderr)
@@ -238,6 +275,8 @@ def main():
             if nxt < start:
                 problems.append("cue at %s: the next cue starts before it (out of order)" % fmt(start))
             limit = nxt - args.gap_ms
+        elif sig_start is not None:
+            limit = sig_start - args.gap_ms   # the last subtitle never runs into the audio signature
         new_end = target if limit is None else min(target, limit)
         if new_end < end:
             if limit is not None and end > cues[i + 1][0]:
@@ -320,6 +359,9 @@ def main():
                     problems.append("%s: a dialogue subtitle ends after the video duration (%s)" % (label, fmt(dur)))
             if e - s < wanted_ms:
                 problems.append("%s crunched from %.1f s to %.1f s to avoid overlapping the dialogue" % (label, wanted_ms / 1000.0, (e - s) / 1000.0))
+            if sig_start is not None and e > sig_start:
+                problems.append("%s (%s --> %s) runs into the audio signature (starts at %s): check the OffsetTime"
+                                % (label, fmt(s), fmt(e), fmt(sig_start)))
             injected.append((s, e, inj["lines"]))
 
     for start, end, lines in sorted(injected, key=lambda x: x[0]):
@@ -333,7 +375,12 @@ def main():
         else:             # keep the file sorted by start time
             result = result[: heads[idx].start()] + block + result[heads[idx].start():]
 
-    # ---- 3) renumber 1..N
+    # ---- 3) the audio signature, unchanged, after everything else (credits included)
+    if signature is not None:
+        tail = re.search(r"(\r?\n)*\Z", result).group(0)
+        result = result[: len(result) - len(tail)] + nl + nl + signature
+
+    # ---- 4) renumber 1..N
     counter = [0]
 
     def renum(m):
@@ -341,19 +388,30 @@ def main():
         return "%s%d%s" % (m.group(1), counter[0], m.group(3))
 
     result = NUMBER_LINE.sub(renum, result)
-    if counter[0] != len(cues) + len(injected):
-        print("ERROR: %d cues expected but %d number lines found after processing: nothing written." % (len(cues) + len(injected), counter[0]), file=sys.stderr)
+    expected = len(cues) + len(injected) + (sig_count or 0)
+    if counter[0] != expected:
+        print("ERROR: %d cues expected but %d number lines found after processing: nothing written." % (expected, counter[0]), file=sys.stderr)
         return 1
     if args.eol != "keep":
         # the FINAL file must be Windows CRLF (the WIP file may mix CRLF/LF): convert every line ending
         result = result.replace("\r\n", "\n")
         if args.eol == "crlf":
             result = result.replace("\n", "\r\n")
+    if signature is not None:
+        # proof that the signature is kept as is: same timing and text lines (only the cue numbers may differ)
+        def no_numbers(s):
+            return re.sub(r"^\d+\n", "", s.replace("\r\n", "\n").rstrip("\n"), flags=re.MULTILINE)
+        written = split_signature(result)[1]
+        if written is None or no_numbers(written) != no_numbers(signature):
+            print("ERROR: the audio signature was changed while building the final file: nothing written.", file=sys.stderr)
+            return 1
     result = bom + result
 
     with open(target_path, "w", encoding="utf-8", newline="") as f:
         f.write(result)
     print("%d subtitles + %d injected -> %s" % (len(cues), len(injected), target_path))
+    if signature is not None:
+        print("audio signature: %d blocks appended unchanged (from %s, starts at %s)" % (sig_count, os.path.basename(sig_path), fmt(sig_start)))
     print("end extended by the full amount: %d | limited by the next subtitle: %d | unchanged: %d | minimum duration applied: %d"
           % (stats["full"], stats["limited"], stats["unchanged"], stats["min_applied"]))
     if injections and not injected and not args.no_inject:
