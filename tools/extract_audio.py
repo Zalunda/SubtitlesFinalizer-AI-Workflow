@@ -3,7 +3,8 @@
 extract_audio.py - cut the audio of one or several subtitles (or of any time range) out of the scene's video
 into .wav files, with ffmpeg, so they can be given to the transcriber to redo a transcription.
 
-The video is never read by the assistant: it is only passed to ffmpeg. The .wav files are git-ignored.
+The assistant never listens to the audio: the video is only passed to ffmpeg (still frames: extract_frames.py).
+The .wav files are git-ignored.
 
 Usage:
     python tools/extract_audio.py <working.srt> --at 00:21:03 [--at ...] [--cue N] [options]

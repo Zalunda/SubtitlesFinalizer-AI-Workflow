@@ -17,6 +17,7 @@ __pycache__/
 *.pyc
 
 /Scenes/
+/Scenarios/
 
 # Local staging folder of tools/publish_srt.py --release (copies of the final files + post text)
 /Release/

@@ -197,15 +197,17 @@ def main():
                 errors.append("%s: a cue already starts at %s (use '@!' to redo it)" % (where, fmt(s)))
                 continue
             j = len([c for c in cues if c["start"] <= s])
-            if j == 0 or j >= len(cues):
-                errors.append("%s: an insert must lie between two existing cues" % where)
+            if j >= len(cues):
+                errors.append("%s: an insert must lie before an existing cue (not after the last one)" % where)
                 continue
             if j in inserts:
                 errors.append("%s: two inserts at the same place; do them in two runs" % where)
                 continue
             check_text(lines, s, e, where, warnings)
-            tmpl = dict(cues[j - 1])
-            tmpl["bom"] = ""
+            # before the first cue (e.g. a title card): the new cue takes the file's BOM, written out below
+            tmpl = dict(cues[j - 1] if j > 0 else cues[0])
+            if j > 0:
+                tmpl["bom"] = ""
             inserts[j] = build_cue(tmpl, s, e, lines, tmpl["trailing"])
             if d["r"]:
                 reviews.append((s, lines, d["r"]))
@@ -322,13 +324,18 @@ def main():
         print("Nothing written (%d errors)." % len(errors), file=sys.stderr)
         return 1
 
+    # an insert before the first cue took over the BOM: the first cue must not write it a second time
+    first_bom = cues[0]["bom"] if cues and 0 in inserts else ""
+    if first_bom and 0 in replace and replace[0].startswith(first_bom):
+        replace[0] = replace[0][len(first_bom):]
+
     pieces_out = []
     pos = 0
     for i, c in enumerate(cues):
         if i in inserts:
             pieces_out.append(text[pos:c["begin"]])
             pieces_out.append(inserts[i])
-            pos = c["begin"]
+            pos = c["begin"] + (len(first_bom) if i == 0 else 0)
         if i in replace:
             pieces_out.append(text[pos:c["begin"]])
             pieces_out.append(replace[i])

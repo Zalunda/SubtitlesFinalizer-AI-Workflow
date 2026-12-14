@@ -10,9 +10,12 @@ files of the scene folder (the plain <base>.srt made by finalize_srt.py from eac
 1. Default = DO IT (every old file is backed up first) and print the list of files that changed. --dry-run = only show.
    For each part, the final .srt goes next to EVERY copy of the video found in the VideoFolders of
    extract_audio[.private].config.json (searched in order, each recursively; exact name, then a name starting with
-   <scene>-<part>). The FIRST copy found is the reference: any other copy whose size in bytes differs is a different
-   version of the video (other duration?): its .srt is NOT touched, and the tool lists it so you can decide
-   (--include-different to add the subtitles to those versions too).
+   <scene>-<part>). A copy gets the subtitles when its DURATION (ffprobe) is the duration of the part, within
+   DURATION_TOLERANCE_MS (user rule, GOPJ-328, 2026-12-14: a re-encode, an upscale or a color-graded copy is fine,
+   whatever its size or folder; an excerpt, a "part of a part", is not). The part's duration comes from the scene's
+   <clean name>.parts-duration.txt (from the toolbox), else from the first copy found. A copy with another duration is
+   NOT touched and only listed (no question: the subtitles can't fit it; --include-different forces it anyway). When
+   a duration can't be read (no ffprobe), the old rule is used for that copy: same size in bytes as the first copy.
    Before overwriting, the old .srt is copied to  <name>.srt.BACKUP-<yyyymmdd-HHMMSS>  (the extension is not .srt so a
    player never loads it; search for BACKUP to clean up). The copy is verified (same bytes), the old file is restored if
    it fails, nothing is ever deleted.
@@ -39,8 +42,10 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 
+DURATION_TOLERANCE_MS = 500   # copies of the same video differ by a frame or two (33 ms seen between a re-encode and the original)
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 TIMING = re.compile(r"\d\d:\d\d:\d\d[,.]\d\d\d\s*-->\s*\d\d:\d\d:\d\d[,.]\d\d\d")
@@ -73,11 +78,40 @@ DEFAULTS = {
 }
 
 
-def load_extract_audio():
-    spec = importlib.util.spec_from_file_location("extract_audio", os.path.join(HERE, "extract_audio.py"))
+def load_tool(name):
+    spec = importlib.util.spec_from_file_location(name, os.path.join(HERE, name + ".py"))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+def load_extract_audio():
+    return load_tool("extract_audio")
+
+
+def ffprobe_of(ffmpeg):
+    """The ffprobe next to the configured ffmpeg ('ffmpeg' -> 'ffprobe' from the PATH)."""
+    d, n = os.path.split(ffmpeg)
+    return os.path.join(d, n.lower().replace("ffmpeg", "ffprobe")) if d else n.lower().replace("ffmpeg", "ffprobe")
+
+
+_DURATIONS = {}
+
+
+def video_duration_ms(path, ffprobe):
+    """Duration of a video in ms (ffprobe), or None when it can't be read."""
+    if path not in _DURATIONS:
+        try:
+            r = subprocess.run([ffprobe, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path],
+                               capture_output=True, text=True, timeout=120)
+            _DURATIONS[path] = int(round(float(r.stdout.strip()) * 1000)) if r.returncode == 0 and r.stdout.strip() else None
+        except (OSError, ValueError, subprocess.SubprocessError):
+            _DURATIONS[path] = None
+    return _DURATIONS[path]
+
+
+def hms(ms):
+    return "%02d:%02d:%02d.%03d" % (ms // 3600000, ms // 60000 % 60, ms // 1000 % 60, ms % 1000)
 
 
 def load_publish_config():
@@ -201,7 +235,7 @@ def main():
     ap = argparse.ArgumentParser(description="Publish the final subtitles of a scene (real folder + release folder).")
     ap.add_argument("scene", help="scene folder name (SIVR-130) or path (Scenes/SIVR-130)")
     ap.add_argument("--dry-run", action="store_true", help="only show what would be done (default: do it, with BACKUPs)")
-    ap.add_argument("--include-different", action="store_true", help="also update the copies of the video whose size differs from the first copy")
+    ap.add_argument("--include-different", action="store_true", help="also update the copies of the video whose duration differs from the part's")
     ap.add_argument("--release", action="store_true", help="prepare the release folder (.srt + .asig)")
     ap.add_argument("--release-dir", help="release folder (default: ReleaseFolder of publish[.private].config.json)")
     ap.add_argument("--no-asig", action="store_true", help="don't copy the .asig files into the release folder")
@@ -217,6 +251,7 @@ def main():
         return 2
     scene = os.path.basename(os.path.abspath(folder))
     ea = load_extract_audio()
+    part_durations = load_tool("finalize_srt").read_parts_durations(folder) or {}
     pcfg = load_publish_config()
     rel = {}
     rp = os.path.join(folder, "RELEASE.json")
@@ -276,6 +311,13 @@ def main():
             parts.append((part, final, []))
             continue
         entries = []
+        ffprobe = ffprobe_of(cfg["Ffmpeg"])
+        ref_ms = part_durations.get(name)
+        if ref_ms is not None:
+            print("   part duration: %s (parts-duration.txt)" % hms(ref_ms))
+        else:
+            ref_ms = video_duration_ms(videos[0], ffprobe)
+            print("   part duration: %s (first copy; no line for %s in a parts-duration.txt)" % (hms(ref_ms) if ref_ms is not None else "unknown", name))
         print("   %d copy(ies) of the video found (search order of VideoFolders):" % len(videos))
         for i, video in enumerate(videos, 1):
             base_v = os.path.splitext(video)[0]
@@ -293,9 +335,16 @@ def main():
             else:
                 newer = "NEWER than the final file (edited since?)" if os.path.getmtime(real) > os.path.getmtime(final) else "older than the final file"
                 print("       real .srt: DIFFERENT: %d cues, %s, %s" % (count_cues(real), kb(real), newer))
-            same = os.path.getsize(video) == os.path.getsize(videos[0])
-            if not same:
-                print("       DIFFERENT VIDEO SIZE: %d bytes (first copy: %d)" % (os.path.getsize(video), os.path.getsize(videos[0])))
+            dur = video_duration_ms(video, ffprobe)
+            if dur is not None and ref_ms is not None:
+                same = abs(dur - ref_ms) <= DURATION_TOLERANCE_MS
+                if same:
+                    print("       duration: %s (same as the part)" % hms(dur))
+                else:
+                    print("       DIFFERENT DURATION: %s (part: %s): an excerpt or another cut" % (hms(dur), hms(ref_ms)))
+            else:   # no ffprobe / unreadable: the old rule, same size in bytes as the first copy
+                same = os.path.getsize(video) == os.path.getsize(videos[0])
+                print("       duration unknown (ffprobe: %s): size compared with the first copy: %s" % (ffprobe, "same" if same else "DIFFERENT"))
             entries.append((video, real, asig, same or args.include_different))
         parts.append((part, final, entries))
 
@@ -326,20 +375,11 @@ def main():
         print("\nWARNING: no .asig in the scene folder for part(s) %s: copy the .asig of the toolbox work folder "
               "next to the .WIP.srt as <base>.asig" % ", ".join(no_scene_asig))
     if skipped:
-        print("\nNOT CHANGED, the video file has a different size than the first copy (%d). Add the subtitles to those versions?" % len(skipped))
+        # user decision (GOPJ-328): a copy with another duration is an excerpt ("part of a part") or another cut, where
+        # the subtitles can't fit: just listed, no question in REVIEW.md (--include-different still forces it)
+        print("\nNOT CHANGED, the video has another duration than the part: an excerpt or another cut (%d):" % len(skipped))
         for part, real in skipped:
             print("  [%s] %s" % (part, real))
-        print("(to say yes, ask the assistant: it runs the tool again with --include-different)")
-        if apply_it:   # the single channel with the user: the question goes in the scene's REVIEW.md
-            rv = os.path.join(folder, "REVIEW.md")
-            old = open(rv, "r", encoding="utf-8-sig").read() if os.path.isfile(rv) else ""
-            add = [("- [ ] %s | %s | video size differs from the first copy" % (part, real)) for part, real in skipped
-                   if real not in old]
-            if add:
-                head = "" if "## Publish questions" in old else "\n## Publish questions (subtitles NOT copied: the video file has a different size than the first copy; write `Answer: yes` or `no` on the line)\n\n"
-                with open(rv, "a", encoding="utf-8", newline="\n") as f:
-                    f.write(("" if old.endswith("\n") or not old else "\n") + head + "\n".join(add) + "\n")
-                print("(also written in %s)" % rv)
 
     if args.release:
         rdir = args.release_dir or pcfg["ReleaseFolder"]

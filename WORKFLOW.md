@@ -1,4 +1,4 @@
-﻿# Workflow - Finalizing the Subtitles of a Scene
+# Workflow - Finalizing the Subtitles of a Scene
 
 Applies to **each part** (`A`, `B`, `C`...) of a scene folder (`Scenes/<SCENE>/`) independently. See [AGENTS.md](AGENTS.md) for the file formats and golden rules, and [STYLE-GUIDE.md](STYLE-GUIDE.md) for the style.
 
@@ -36,7 +36,7 @@ Template (parts = `A`, `B`... or `-2`, `-3`; tick per part when it matters, e.g.
   - [ ] `lint_srt.py` clean (fixed, or justified in `lint.ignore.txt`)
   - [ ] Final review: `pair_cues.py` printed, advisor called, proposals in REVIEW.md
   - [ ] User ticked the proposals, applied (`@!`), lint rerun
-- [ ] Finalize = `finalize_srt.py` + `publish_srt.py`, always together, on the user's go (`--extend-ms 0` if the timings were already expanded; skipped copies reported / `--include-different` answered)
+- [ ] Finalize = `finalize_srt.py` + `publish_srt.py`, always together, on the user's go (`--extend-ms 0` if the timings were already expanded; copies with another duration, excerpts, are skipped by the tool: count reported)
 - [ ] Release batch (`--release`, POST-TEXT, CHANGES): only when the user asks
 ```
 
@@ -67,17 +67,17 @@ Only after the user's go (and the corrections applied to the 40 cues and to the 
 
 For each cue still holding a metadata block, in order:
 
-1. Read the cue's Japanese (the clip `[analysis-and-translation-en] {VoiceText}` = the main text; the Google lines only as a help when it is ambiguous; AGENTS.md 2.1), `TranslatedText`, `TranslationAnalysis`, the neighbouring cues (before/after) and its `[terrain] {Silences}` line.
+1. Read the cue's Japanese (the clip `[analysis-and-translation-en] {VoiceText}` = the main text; the whole-audio `[transcription-from-ai]` lines only as a help when it is ambiguous; AGENTS.md 2.1), `TranslatedText`, `TranslationAnalysis`, the neighbouring cues (before/after) and its `[terrain] {Silences}` line.
 2. **Decide: easy or suspicious?**
    * *Easy*: the clip `VoiceText` makes sense in the context, the translation matches it, the timing fits the terrain.
-   * *Suspicious*: the clip `VoiceText` is ambiguous and the original (Google) has a different word that changes the meaning, a cue's sentence looks cut, the Japanese doesn't fit the conversation (a name, a topic change from nowhere), the analysis contradicts neighbouring cues (e.g. someone "welcomes" a person who is already in the room), a mid-sentence cut between two speakers, a very short or very long cue with no speech under it in the terrain, mumbling/moans transcribed as words.
+   * *Suspicious*: the clip `VoiceText` is ambiguous and the original (whole-audio line) has a different word that changes the meaning, a cue's sentence looks cut, the Japanese doesn't fit the conversation (a name, a topic change from nowhere), the analysis contradicts neighbouring cues (e.g. someone "welcomes" a person who is already in the room), a mid-sentence cut between two speakers, a very short or very long cue with no speech under it in the terrain, mumbling/moans transcribed as words.
 3. **Easy cues**: rewrite the translation following the style guide, decide splits/merges (below), then **remove the metadata block**, leaving only timing + subtitle text.
 4. **Suspicious cues**: leave the metadata block and add `[finalizer] {Question:...}` (+ `{Suggestion:...}` if you have a best guess). Don't spend time agonizing: that's what wave 2 is for. If you can finalize with a decent guess but are not sure, finalize it and add an `R:` note in the decisions file: it lands in `Scenes/<S>/REVIEW.md` for the user's audio check.
 
 ### Splitting / merging checklist
 * Total subtitle characters per line <= ~42, max 2 lines (see the style guide). Split into two cues instead of making a 3-line cue.
 * Reading speed: aim <= ~17 chars/sec, tolerate up to ~20 on fast/emotional lines; never below ~1.0 s of display for a cue with more than 1-2 words (if the audio gap is too short, merge with the neighbour instead of flashing it).
-* **Split** at a real pause: pick the cut inside one of the silences listed in the cue's `[terrain] {Silences}` line, at the middle of the silence or just after the sound before it ends. Don't cut inside a stretch of sound (`{Silences:none}`) by default. Exception: a **really long** cue with no silence: put a question in the questions file with the cue's **romaji** and the candidate cut point(s) marked `|`, so the user can find the right spot by ear. When a cut at a silence is ambiguous (which words are on which side?), ask the user for what is said in each part, in romaji, before splitting (see AGENTS.md, section 2.2).
+* **Split** at a real pause: one of the silences listed in the cue's `[terrain] {Silences}` line (or found in the TERRAIN-MAP). **Where the pieces start and end (user rule, GOPJ-328, 2026-12-14): the subtitle starts with the voice.** Most important: the next piece **starts about 0.1 s before its speech starts** (the end of the silence), never earlier, so it never shows before she says it. Less important: the first piece **ends where its speech ends** (the start of the silence); `finalize_srt.py` adds 0.3 s to it, up to the next start. So the pieces leave the pause empty between them (they don't tile the original range). On a short pause (under ~0.25 s): a single cut point ~0.1 s before the next speech, no gap. Never cut in the middle of a long pause: on a 1 s pause the next subtitle would appear 0.5 s before her voice. Don't cut inside a stretch of sound (`{Silences:none}`) by default. Exception: a **really long** cue with no silence: put a question in the questions file with the cue's **romaji** and the candidate cut point(s) marked `|`, so the user can find the right spot by ear. When a cut at a silence is ambiguous (which words are on which side?), ask the user for what is said in each part, in romaji, before splitting (see AGENTS.md, section 2.2).
 * **Cues longer than ~5 s** are not a hard error, but evaluate each one: if a listed silence (>= ~0.3 s) falls between two clauses, split there; if the only candidates are tiny gaps or continuous sound, ask the user (romaji + candidate times in the questions file) or leave it when it is one sentence at a comfortable reading speed. (Silences are only in the metadata of not-yet-finalized cues: decide this *before* finalizing, or use `@!` to redo.)
 * **Merge** two cues when they are one sentence/thought from the same speaker, back to back (gap < ~0.4 s), and short enough. **Different speakers**: don't merge into one sentence; but two very short back-to-back lines (gap <= ~0.5 s, total <= ~4 s, each line <= 42 characters including the `- `) may share one cue in the dash format (the conformer of the toolbox is NOT run when finalizing, so I add the `- ` myself). Do not stitch a sentence across another speaker's interjection (the AI process did that; undo it: give each speaker their own cue and finish each sentence in its own cue).
 * A cue's start/end should sit on real speech: don't leave a cue showing during long silence/breaths; trim it.
@@ -95,7 +95,7 @@ For each cue still holding a metadata block, in order:
 
    ```markdown
    ### 12:34 - cue "..."          <- timestamp in the video (hh:mm:ss) so the user can jump to it
-   - What the data says: reviewed "...", clip AI heard "...", Google "..."; translation currently "..."
+   - What the data says: clip AI heard "...", whole-audio AI "..."; translation currently "..."
    - Why it's suspicious: ...
    - Romaji (when the question is about a cut point or what is said): `...kore wa | doko ni...`   <- `|` = candidate cut
    - What I need: what is said/shown? (e.g. is she saying X or Y? who is speaking? what is on screen?)
@@ -121,7 +121,7 @@ Each scene's `REVIEW.md` has a section `## Scene name` with two lines, `Actors: 
 
 ## Publishing the final files (right after `finalize_srt.py`, in the same go)
 
-Run `python tools/publish_srt.py <SCENE>` (add `--release`, and `--title "..."` if the user wants a short description in the file names, for the release). It updates the `.srt` next to every copy of each video (with `*.srt.BACKUP-<date-time>` files), and lists the files changed. Report that list in `REVIEW.md` terms: counts in chat, details in the tool output. If some copies were skipped because the video size differs from the first copy, tell the user which files and ask whether to add the subtitles to those versions; on a yes, run again with `--include-different`.
+Run `python tools/publish_srt.py <SCENE>` (add `--release`, and `--title "..."` if the user wants a short description in the file names, for the release). It updates the `.srt` next to every copy of each video (with `*.srt.BACKUP-<date-time>` files), and lists the files changed. Report that list in `REVIEW.md` terms: counts in chat, details in the tool output. Copies whose duration differs from the part's (excerpts, other cuts) are skipped by the tool and only listed: mention the count, no question (user rule, GOPJ-328); `--include-different` only if the user asks for a given copy.
 
 ### Prepare the batch (when the user says so, e.g. "prepare the batch for subtitles")
 
@@ -143,7 +143,7 @@ The batch = the scenes at the root of `Scenes/` (not in `--RELEASED/`), minus th
 
 **Before showing the report of a part, always extract the audio clips of every unchecked item of `Scenes/<S>/REVIEW.md` (and of any open question that audio can answer) with `tools/extract_audio.py`. Never ask the user whether to do it.** Then put in the report a numbered table (order, cue time, current text, duration, what to check) so the user can send the clips to the transcriber in that order.
 * **Give a small context for each clip in the numbered table (user rule): one or two sentences the user can paste to the transcriber AI along with the clip** (kind of video and setting, who speaks to whom and how, what happens just before and after the clip, from the cue neighbours and the `Gap Summary`), so the transcriber can place the words. Keep it factual and short; don't state my translation as truth, and **don't pass the AI `Gap Summary` / `TranslationAnalysis` on as facts** (it can be wrong and would bias the transcriber): use only what the user confirmed or what is certain (setting, speaker, neighbouring cue texts).
-* **Audio only in the clip table (user rule).** The table is pasted to the transcriber AI without the user checking it, so it only asks what the audio can answer (what is said, how many speakers). Questions that need the picture ("what did she do?", "what came out?") go in a separate list for the user ("Visual checks (you)", each with an `Answer:` line).
+* **Audio only in the clip table (user rule).** The table is pasted to the transcriber AI without the user checking it, so it only asks what the audio can answer (what is said, how many speakers). Questions that need the picture ("what did she do?", "what came out?") go in a separate list for the user ("Visual checks (you)", each with an `Answer:` line). **Before asking one, look at the frames myself** (`tools/extract_frames.py`: a frame per subtitle, plus the gaps where something happens; `--pitch 0` for her face, `--pitch -35` for the body): when they settle it, decide and note `(frames)` in `REVIEW.md`; ask the user only what the frames leave open (motion, something out of the view, an expression that keeps changing).
 * `--at HH:MM:SS` takes the cue that *contains* that time: use a time inside the cue (a second after its start), not the review line's rounded time, or the tool picks the previous cue. Check the printed time ranges.
 * **Where is the video?** `extract_audio.py` first looks for `<S>-<P>.mp4` next to the `.srt`. If it is not there, it searches, **recursively**, the folders listed in `VideoFolders` of an `extract_audio.config.json` / `extract_audio.private.config.json` (read from the `.srt`'s folder up to the filesystem root, plus the ones at the repo root; the user's real folders are in `extract_audio.private.config.json` at the repo root, which is git-ignored by `*.private.config.json`) for a file with the same name. So don't ask the user for the video path: just run the tool. Ask only if the tool says it found nothing (the user then adds the folder to `VideoFolders`, or you pass `--video`).
 * If `<S>-<P>.mp4` is only a `.lnk` shortcut, resolve its target (PowerShell `WScript.Shell` `CreateShortcut(...).TargetPath`) and pass it with `--video`.
