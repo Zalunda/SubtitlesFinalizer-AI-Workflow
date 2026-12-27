@@ -29,7 +29,7 @@ cue(s) by the START TIME of their timing line (HH:MM:SS,mmm):
     D:
 
     R: Not sure about "X": check the audio.   (added to ANY finalize/split/merge block: the cue is finalized as usual and
-                                              a line '- [ ] <part> HH:MM:SS | text | doubt' is appended to REVIEW.md of the scene folder for the user's audio check)
+                                              a line '==>[ ] <part> HH:MM:SS | text | doubt' is appended to REVIEW.md of the scene folder for the user's audio check)
 
     @^00:09:06,000                       INSERT: a NEW cue where none exists (a voice nobody had a cue for). The block has
     00:09:06,000 --> 00:09:07,200        exactly one timing line (its start is the one on the '@^' line) and the text.
@@ -367,9 +367,9 @@ def main():
             if new_file:
                 f.write("# %s - review\n\n" % os.path.basename(folder))
                 f.write("One file for the whole scene (all parts). Cues finalized with a doubt: listen / ask the transcriber, "
-                        "tick the box when checked (`- [x]`) and tell me the result.\n\n")
+                        "write the result inside the brackets (`==>[...]`) and tell me.\n\n")
             for start, lines, notes in reviews:
-                f.write("- [ ] %s %s | %s | %s\n" % (part, fmt(start)[:8], " / ".join(lines), " ; ".join(notes)))
+                f.write("==>[ ] %s %s | %s | %s\n" % (part, fmt(start)[:8], " / ".join(lines), " ; ".join(notes)))
         print("review notes added to %s (%d)" % (review_path, len(reviews)))
     return 0
 
